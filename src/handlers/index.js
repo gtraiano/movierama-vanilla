@@ -5,10 +5,10 @@ import movieDBAPI from "../controllers/MovieDB";
 import appModes, { AdultGenre } from "../constants";
 import store from "../store";
 import { PREFERENCES } from "../store/preferences";
-import { hideAdultResults, infiniteScroll, modeUpdate, searchQuery, setAppMainTitle, switchContentLanguage, disableAdultPreferences } from "./util";
+import { hideAdultResults, infiniteScroll, modeUpdate, searchQuery, setAppMainTitle, switchContentLanguage, disableAdultPreferences, recheckSentinel } from "./util";
 import { tags } from "../store/filter";
 
-export { scrolledToBottom, setAppMainTitle } from './util'
+export { setAppMainTitle, initScrollSentinel, parseRootMargin } from './util'
 
 // api request controllers
 const searchController = {
@@ -76,6 +76,9 @@ export const onInfiniteScroll = async () => {
     if (infiniteScrollController.isFetching) return
     try {
         await infiniteScroll(infiniteScrollController)
+        // page appended: if the sentinel is still inside the rootMargin (short
+        // page or tall viewport) observe again so the next fetch fires
+        recheckSentinel()
     }
     catch (error) {
         if (error.name !== 'AbortError' || !(error instanceof DOMException)) {

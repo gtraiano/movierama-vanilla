@@ -18,8 +18,9 @@ import { eventName as ChangeSearchType } from './src/events/Search/ChangeSearchT
 import {
     initializeApp,
     onInitializedApp,
-    scrolledToBottom,
     onInfiniteScroll,
+    initScrollSentinel,
+    parseRootMargin,
     onModeUpdate,
     onOpenOverlay,
     onCloseOverlay,
@@ -43,7 +44,7 @@ import './src/components/PreferencesMenu'
 import './src/components/Filter'
 import './src/components/BrowseMode'
 import './src/components/PersonCard'
-import { stringTemplateToFragment, debounce } from './src/components/util'
+import { stringTemplateToFragment } from './src/components/util'
 import './src/components/Spinner/'
 
 const template =
@@ -61,6 +62,7 @@ const template =
 <filter-tab></filter-tab>
 <h1 class="main-title"></h1>
 <item-grid></item-grid>
+<div id="scroll-sentinel" aria-hidden="true" style="height:1px"></div>
 <over-lay></over-lay>
 <alert-box></alert-box>
 `
@@ -74,16 +76,16 @@ window.addEventListener('load', initializeApp)
 // render now playing items in movie list after app initalization
 document.addEventListener(InitializedApp, onInitializedApp)
 
-// scroll: exactly one listener per browser; the debounced fallback runs the bottom
-// check once per scroll pause instead of every frame (onInfiniteScroll additionally
-// ignores overlapping requests while a page fetch is in flight)
-const SCROLL_DEBOUNCE_MS = 150
-if ('onscrollend' in document) {
-    document.addEventListener('scrollend', scrolledToBottom)
-}
-else {
-    document.addEventListener('scroll', debounce(scrolledToBottom, SCROLL_DEBOUNCE_MS), { passive: true })
-}
+// infinite scroll: a sentinel after the grid is observed with a small px margin
+// (VITE_INFINITE_SCROLL_MARGIN in .env, default 5px). The observer reports only
+// crossings, so onInfiniteScroll re-observes after each successful fetch to keep
+// short pages loading until the sentinel leaves the margin.
+// InitializedApp only: observing earlier lets the initial IntersectionObserver
+// callback fetch page 1 before store.configuration exists (mobile firefox fires
+// it immediately), rendering every card empty
+document.addEventListener(InitializedApp, () => {
+    initScrollSentinel(parseRootMargin(import.meta.env.VITE_INFINITE_SCROLL_MARGIN))
+})
 
 // infinite scroll
 document.addEventListener(InfiniteScroll, onInfiniteScroll)

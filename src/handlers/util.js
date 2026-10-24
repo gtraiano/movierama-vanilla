@@ -5,19 +5,38 @@ import store from "../store"
 import { tags } from "../store/filter"
 import { dispatchModeUpdate } from "../events/ModeUpdate"
 
-export const scrolledToBottom = () => {
-    const {
-        scrollTop,
-        clientHeight,
-        scrollHeight
-    } = document.documentElement;
+// VITE_INFINITE_SCROLL_MARGIN (px) or the default below; a plain, non-negative
+// integer is kept, anything else falls back so a typo in .env cannot break scrolling
+export const parseRootMargin = value => {
+    const px = Number.parseInt(value, 10)
+    return Number.isFinite(px) && px >= 0 ? px : 5
+}
 
-    // reached page bottom (scrollTopMax is Firefox-only, so compare the standard scroll metrics)
-    // 1px tolerance: Firefox reports fractional scroll offsets while scrollHeight/clientHeight
-    // are integers, so at the bottom scrollTop + clientHeight can be just under scrollHeight
-    if (scrollTop + clientHeight >= scrollHeight - 1) {
-        dispatchInfiniteScroll()
-    }
+let sentinelObserver
+export const initScrollSentinel = (rootMarginPx = 5) => {
+    if (sentinelObserver) return
+    const sentinel = document.querySelector('#scroll-sentinel')
+    if (!sentinel || !('IntersectionObserver' in globalThis)) return
+    sentinelObserver = new IntersectionObserver(
+        entries => {
+            if (entries.some(e => e.isIntersecting)) dispatchInfiniteScroll()
+        },
+        { rootMargin: `${rootMarginPx}px` }
+    )
+    sentinelObserver.observe(sentinel)
+}
+
+// IntersectionObserver only reports threshold crossings: when the grid grows but
+// the sentinel stays inside the margin no new callback would fire, so re-observing
+// forces a fresh callback with the current state — short pages keep loading until
+// the sentinel is pushed out of range. Called after a successful fetch only: after
+// a failed one it would re-dispatch in a loop and spam the alert box
+export const recheckSentinel = () => {
+    if (!sentinelObserver) return
+    const sentinel = document.querySelector('#scroll-sentinel')
+    if (!sentinel) return
+    sentinelObserver.unobserve(sentinel)
+    sentinelObserver.observe(sentinel)
 }
 
 export const hideAdultResults = () => {
@@ -55,6 +74,10 @@ export const switchContentLanguage = async () => {
 }
 
 export const infiniteScroll = async (infiniteScrollController) => {
+    // no poster base urls before configuration is fetched: rendering cards now
+    // would throw for every item and append empty movie-card elements
+    if (!store.configuration?.images) return
+
     // prevent infinite scroll behaviour when filtering is active
     if (store.filterTags.helpers.isActive()) throw Error('Will not fetch further results while filter is active')
 

@@ -25,7 +25,8 @@ class MovieCard extends HTMLElement {
     }
 
     disconnectedCallback() {
-        this.querySelector('div.poster').removeEventListener('click', this.requestMovieDetails)
+        // ?. : a card whose render failed never got its poster div
+        this.querySelector('div.poster')?.removeEventListener('click', this.requestMovieDetails)
     }
 
     static get observedAttributes() {
